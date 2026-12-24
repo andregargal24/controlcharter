@@ -43,6 +43,40 @@ function mapear(campos) {
   };
 }
 
+const filasConDatos = () => document.querySelectorAll('tr td').length > 1;
+
+// Busca la fila del voucher exacto y abre el ojo. Charter LOP a veces tarda en cargar o filtrar,
+// así que se espera la fila en lugar de una pausa fija y se reintenta escribiendo de otra forma.
+async function abrirVoucher(page, buscador, voucher) {
+  await page.waitForFunction(filasConDatos, { timeout: 25000 }).catch(() => {});
+  for (const termino of [voucher, `VOUCHER-${voucher}`, voucher]) {
+    await page.click(buscador, { clickCount: 3 });
+    await page.keyboard.press('Backspace');
+    await page.type(buscador, termino, { delay: 80 });
+    const fin = Date.now() + 12000;
+    while (Date.now() < fin) {
+      // Se revisa y se hace clic en un solo paso, para que la tabla no cambie en medio.
+      const abierto = await page.evaluate(num => {
+        const exacto = new RegExp(`^(voucher)?-?0*${num}$`, 'i');
+        for (const fila of document.querySelectorAll('tr')) {
+          if (![...fila.querySelectorAll('td')].some(td => exacto.test(td.textContent.replace(/\s+/g, '')))) continue;
+          const ojo = fila.querySelector('.fa-eye, [data-icon="eye"], .bi-eye');
+          const boton = (ojo && ojo.closest('button, a')) || fila.querySelector('button[title="Ver"], button, a.btn');
+          if (boton) { boton.click(); return true; }
+        }
+        return false;
+      }, voucher);
+      if (abierto) return;
+      await dormir(500);
+    }
+    console.log(`[scraper] "${termino}" sin resultado, reintentando`);
+  }
+  // Para diagnosticar en los logs: solo números de voucher, sin datos de pasajeros.
+  const vistos = await page.evaluate(() => (document.body.innerText.match(/VOUCHER-\s*\d+/gi) || []).slice(0, 15));
+  console.log(`[scraper] No apareció ${voucher}. En pantalla: ${vistos.length ? vistos.join(', ') : 'ningún voucher'} (${page.url()})`);
+  throw new Error(`No encontré el voucher ${voucher} en Charter LOP. Vuelve a intentar.`);
+}
+
 async function extraer(voucher) {
   const { CHARTERLOP_USER: user, CHARTERLOP_PASS: pass } = process.env;
   if (!user || !pass) throw new Error('Faltan CHARTERLOP_USER y CHARTERLOP_PASS en Railway');
@@ -64,20 +98,8 @@ async function extraer(voucher) {
     ]);
     await page.goto(`${BASE}/reservations`, { waitUntil: 'networkidle2', timeout: 30000 });
     const BUSCADOR = 'input[placeholder="Buscar"], input[type="search"], .search-input';
-    await page.waitForSelector(BUSCADOR, { timeout: 10000 });
-    await page.type(BUSCADOR, voucher, { delay: 60 });
-    await dormir(2000);
-
-    // Solo se abre la fila cuyo número coincide exacto (8648 no abre 18648).
-    const exacto = new RegExp(`(^|\\D)${voucher}(\\D|$)`);
-    let abierto = false;
-    for (const fila of await page.$$('tr')) {
-      const celdas = await fila.$$eval('td', tds => tds.map(t => t.textContent.trim()));
-      if (!celdas.some(c => exacto.test(c) && /^(voucher-?\s*)?\d+$/i.test(c))) continue;
-      const boton = await fila.$('button[title="Ver"], .btn-info, button');
-      if (boton) { await boton.click(); abierto = true; break; }
-    }
-    if (!abierto) throw new Error(`No encontré el voucher ${voucher} en Charter LOP`);
+    await page.waitForSelector(BUSCADOR, { timeout: 20000 });
+    await abrirVoucher(page, BUSCADOR, voucher);
 
     await page.waitForSelector('.modal-content, .modal-body', { timeout: 10000 });
     await dormir(1500);
