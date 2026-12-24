@@ -23,6 +23,11 @@
   .item{display:grid;grid-template-columns:1fr auto auto;gap:18px;align-items:center;background:#fff;border:1px solid var(--linea);border-radius:12px;padding:12px 16px;margin-bottom:8px;cursor:pointer}
   .item:hover{border-color:var(--azul)}
   .nombre{font-weight:600}
+  .vencidos{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  .vencidos button{font-size:14px;font-weight:600;color:#9b1c1c;border-color:#f0b4b4}
+  .vencidos button.activo{background:#c22222;border-color:#c22222;color:#fff}
+  .item.vencido{border:2px solid #d93636;background:#fff5f5}
+  .sello{display:inline-block;background:#c22222;color:#fff;font-size:12px;font-weight:700;border-radius:6px;padding:3px 8px;margin:6px 6px 0 0}
   .chico{font-size:14px;color:var(--suave)}
   .voucher{font-size:14px;font-weight:600;color:var(--azul)}
   .plazos{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -70,6 +75,10 @@
   <div class="fila" style="justify-content:space-between">
     <label style="flex-direction:row;align-items:center"><input id="fCanceladas" type="checkbox"> Ver canceladas</label>
     <button class="liga" id="btnLimpiar">Quitar filtros</button>
+  </div>
+  <div class="vencidos">
+    <button type="button" data-vencido="sem_anticipo">Anticipo vencido (<span>0</span>)</button>
+    <button type="button" data-vencido="sem_liquidacion">Liquidación vencida (<span>0</span>)</button>
   </div>
   <div id="ocupados"></div>
   <div class="error" id="err"></div>
@@ -145,7 +154,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const pesos = n => Number(n).toLocaleString('es-MX', {style:'currency', currency:'MXN'});
 const ficha = d => Object.entries(d || {}).filter(([, v]) => v).map(([k, v]) => `<div><b>${esc(k)}</b> ${esc(v)}</div>`).join('');
 const fechaMx = s => s ? s.split('-').reverse().join('/') : '';
-let sesion = null, reservas = [], destinos = [], editando = null, notasDe = null, datosLop = {};
+let soloVencido = '', sesion = null, reservas = [], destinos = [], editando = null, notasDe = null, datosLop = {};
 try { sesion = JSON.parse(localStorage.getItem('sesion')); } catch {}
 
 async function api(url, metodo = 'GET', cuerpo) {
@@ -189,16 +198,26 @@ function plazo(nombre, limite, sem) {
   const extra = { rojo: ' · vencido', naranja: ' · por vencer', pagado: ' · pagado' }[sem] || '';
   return `<span class="plazo ${sem}">${nombre}: <b>${fechaMx(limite)}</b>${extra}</span>`;
 }
+const vencido = (r, k) => !r.cancelada && r[k] === 'rojo';
+function sellos(r) {
+  return (vencido(r, 'sem_anticipo') ? '<span class="sello">ANTICIPO VENCIDO</span>' : '')
+    + (vencido(r, 'sem_liquidacion') ? '<span class="sello">LIQUIDACIÓN VENCIDA</span>' : '');
+}
 const casilla = (r, k, nombre) => `<label class="marca"><input type="checkbox" data-marca="${k}" ${r[k] ? 'checked' : ''}>${nombre}</label>`;
 function pintar() {
-  $('lista').innerHTML = reservas.map(r => `
-    <div class="item" data-id="${r.id}" tabindex="0">
+  document.querySelectorAll('[data-vencido]').forEach(b => {
+    b.querySelector('span').textContent = reservas.filter(r => vencido(r, b.dataset.vencido)).length;
+    b.classList.toggle('activo', soloVencido === b.dataset.vencido);
+  });
+  const visibles = soloVencido ? reservas.filter(r => vencido(r, soloVencido)) : reservas;
+  $('lista').innerHTML = visibles.map(r => `
+    <div class="item ${vencido(r, 'sem_anticipo') || vencido(r, 'sem_liquidacion') ? 'vencido' : ''}" data-id="${r.id}" tabindex="0">
       <div>
         <div class="nombre">${esc(r.pasajero)}${r.num_notas ? ` <span class="nota">📝 ${r.num_notas > 1 ? r.num_notas + ' notas' : 'Nota'}</span>` : ''}</div>
         <div class="voucher">${r.voucher ? 'Voucher ' + esc(r.voucher) : 'Sin voucher'}</div>
         <div class="chico">${esc(r.destino)} · ${fechaMx(r.fecha_salida)} · asientos ${r.lugares.map(l => l.asiento).join(', ') || '—'}${r.unidad > 1 ? ' · autobús ' + r.unidad : ''}</div>
         ${r.cancelada ? '' : `<div class="plazos">${plazo('Anticipo límite', r.limite_anticipo, r.sem_anticipo)}${plazo('Liquidación límite', r.limite_liquidacion, r.sem_liquidacion)}</div>`}
-        ${r.cancelada ? alerta(r) : ''}
+        ${r.cancelada ? alerta(r) : sellos(r)}
       </div>
       ${r.cancelada ? '<span></span><span></span>' : casilla(r, 'anticipo', 'Anticipo') + casilla(r, 'liquidado', 'Liquidado')}
     </div>`).join('') || '<p class="chico" style="text-align:center">No hay reservas.</p>';
@@ -340,9 +359,12 @@ $('login').onsubmit = async e => {
   } catch (x) { $('errLogin').textContent = x.message; }
 };
 $('btnSalir').onclick = salir;
+document.querySelectorAll('[data-vencido]').forEach(b => b.onclick = () => {
+  soloVencido = soloVencido === b.dataset.vencido ? '' : b.dataset.vencido; pintar();
+});
 $('btnNueva').onclick = () => abrir();
 $('btnEquipo').onclick = async () => { await cargarUsuarios(); $('dlgEquipo').showModal(); };
-$('btnLimpiar').onclick = () => { $('fNombre').value = $('fFecha').value = $('fDestino').value = ''; $('fCanceladas').checked = false; cargar(); };
+$('btnLimpiar').onclick = () => { $('fNombre').value = $('fFecha').value = $('fDestino').value = ''; $('fCanceladas').checked = false; soloVencido = ''; cargar(); };
 for (const id of ['fNombre','fFecha','fDestino','fCanceladas']) $(id).oninput = cargar;
 document.querySelectorAll('[data-cerrar]').forEach(b => b.onclick = () => b.closest('dialog').close());
 if (sesion) entrar().catch(salir);
