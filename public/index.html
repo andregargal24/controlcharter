@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control de lugares charter</title>
+<style>
+  :root{--azul:#1457d9;--linea:#e6e9ee;--suave:#6b7685}
+  *{box-sizing:border-box}
+  body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#f7f8fa;color:#17202c}
+  header,main{max-width:900px;margin:auto;padding:16px}
+  header{display:flex;gap:14px;align-items:center}
+  h1{font-size:20px;margin:0 auto 0 0}
+  h3{margin:0 0 12px}
+  input,select,button{font:inherit;padding:11px 12px;border:1px solid #cfd5de;border-radius:10px;background:#fff;color:inherit;max-width:100%}
+  input[type=checkbox]{width:22px;height:22px;accent-color:var(--azul);cursor:pointer}
+  button{cursor:pointer}
+  button.p{background:var(--azul);border-color:var(--azul);color:#fff;font-weight:600}
+  button.liga{border:0;background:none;color:var(--suave);padding:4px;text-decoration:underline}
+  .grande{width:100%;padding:15px;font-size:18px}
+  .filtros{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin:14px 0}
+  .filtros>*{min-width:0;width:100%}
+  .item{display:grid;grid-template-columns:1fr auto auto;gap:18px;align-items:center;background:#fff;border:1px solid var(--linea);border-radius:12px;padding:12px 16px;margin-bottom:8px;cursor:pointer}
+  .item:hover{border-color:var(--azul)}
+  .nombre{font-weight:600}
+  .chico{font-size:14px;color:var(--suave)}
+  .alerta{font-size:14px;font-weight:600}
+  .alerta.rojo{color:#c22222}.alerta.naranja{color:#a35f00}
+  .marca{display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--suave);gap:3px}
+  .asiento{display:inline-block;min-width:34px;text-align:center;background:#eef2f8;border-radius:6px;margin:2px;padding:3px 6px}
+  .caja{background:#fff;border:1px solid var(--linea);border-radius:12px;padding:10px 16px;margin-bottom:8px}
+  label{display:flex;flex-direction:column;font-size:13px;color:var(--suave);gap:3px;min-width:0}
+  .dos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+  .fila{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+  summary{cursor:pointer;color:var(--suave);margin:8px 0}
+  dialog{border:0;border-radius:16px;width:min(520px,95vw);padding:20px}
+  dialog::backdrop{background:#0007}
+  .error{color:#c22222;margin:6px 0}
+  [hidden]{display:none!important}
+  @media(max-width:600px){.filtros{grid-template-columns:1fr 1fr}.filtros input[type=search]{grid-column:1/-1}.item{gap:10px;padding:12px}}
+</style>
+</head>
+<body>
+<form id="login" class="tarjeta" style="max-width:340px;margin:12vh auto">
+  <h2>Control de lugares</h2>
+  <p><label>Usuario<input name="usuario" required autocomplete="username"></label></p>
+  <p><label>Contraseña<input name="clave" type="password" required autocomplete="current-password"></label></p>
+  <button class="p">Entrar</button>
+  <div class="error" id="errLogin"></div>
+</form>
+
+<div id="app" hidden>
+<header>
+  <h1>Lugares charter</h1>
+  <button class="liga" id="btnEquipo">Equipo</button>
+  <button class="liga" id="btnSalir">Salir</button>
+</header>
+<main>
+  <button class="p grande" id="btnNueva">+ Nueva reserva</button>
+  <div class="filtros">
+    <input id="fNombre" type="search" placeholder="Buscar pasajero" aria-label="Pasajero">
+    <input id="fFecha" type="date" aria-label="Fecha de salida" title="Fecha de salida">
+    <select id="fDestino" aria-label="Destino"></select>
+  </div>
+  <div class="fila" style="justify-content:space-between">
+    <label style="flex-direction:row;align-items:center"><input id="fCanceladas" type="checkbox"> Ver canceladas</label>
+    <button class="liga" id="btnLimpiar">Quitar filtros</button>
+  </div>
+  <div id="ocupados"></div>
+  <div class="error" id="err"></div>
+  <div id="lista"></div>
+</main>
+</div>
+
+<dialog id="dlgReserva">
+  <h3 id="titulo"></h3>
+  <label>Número de voucher<input id="voucher" inputmode="numeric" placeholder="Ej. 8648"></label>
+  <p><button type="button" class="p grande" id="btnTraer">Traer datos</button></p>
+  <button type="button" class="liga" id="btnManual">Capturar a mano</button>
+  <div class="chico" id="aviso"></div>
+  <form id="forma" hidden>
+    <p><label>Pasajero<input name="pasajero" required></label></p>
+    <div class="dos">
+      <label>Destino<select name="destino_id" required></select></label>
+      <label>Salida<input name="fecha_salida" type="date" required></label>
+    </div>
+    <div class="dos">
+      <label>Hotel<input name="hotel"></label>
+      <label>Agencia<input name="agencia"></label>
+    </div>
+    <div class="dos">
+      <label>Asientos (ej. 12,21)<input id="asientos" required></label>
+      <label>Monto por asiento<input id="montoGeneral" type="number" min="0" step="0.01"></label>
+    </div>
+    <div class="fila" id="montos"></div>
+    <details>
+      <summary>Más datos</summary>
+      <div class="dos">
+        <label>Regreso<input name="fecha_regreso" type="date"></label>
+        <label>Reservado el<input name="fecha_reserva" type="date"></label>
+        <label>Autobús #<input name="unidad" type="number" min="1" value="1"></label>
+      </div>
+      <div class="chico" id="datosLop"></div>
+    </details>
+    <div class="error" id="errForma"></div>
+    <button class="p grande">Guardar</button>
+  </form>
+  <p style="text-align:center"><button type="button" class="liga" data-cerrar>Cerrar</button></p>
+</dialog>
+
+<dialog id="dlgDetalle">
+  <div id="detalle"></div>
+  <h3 style="margin-top:16px">Notas</h3>
+  <form id="formaNota" class="fila"><input id="textoNota" placeholder="Escribe una nota" required style="flex:1"><button class="p">Agregar</button></form>
+  <div id="notas"></div>
+  <div class="fila" style="justify-content:space-between;margin-top:12px">
+    <span><button id="btnEditar">Editar</button> <button id="btnCancelar">Cancelar reserva</button></span>
+    <button data-cerrar>Cerrar</button>
+  </div>
+</dialog>
+
+<dialog id="dlgEquipo">
+  <h3>Equipo</h3>
+  <div id="usuarios"></div>
+  <form id="formaUsuario" class="fila">
+    <label>Nombre<input name="nombre" required></label>
+    <label>Usuario<input name="usuario" required autocomplete="off"></label>
+    <label>Contraseña<input name="clave" type="password" minlength="8" required autocomplete="new-password"></label>
+    <button class="p">Crear</button>
+  </form>
+  <h3>Destinos</h3>
+  <form id="formaDestino" class="fila"><input name="nombre" placeholder="Nuevo destino" required><button>Agregar</button></form>
+  <div class="error" id="errEquipo"></div>
+  <button data-cerrar>Cerrar</button>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pesos = n => Number(n).toLocaleString('es-MX', {style:'currency', currency:'MXN'});
+const ficha = d => Object.entries(d || {}).filter(([, v]) => v).map(([k, v]) => `<div><b>${esc(k)}</b> ${esc(v)}</div>`).join('');
+const fechaMx = s => s ? s.split('-').reverse().join('/') : '';
+let sesion = null, reservas = [], destinos = [], editando = null, notasDe = null, datosLop = {};
+try { sesion = JSON.parse(localStorage.getItem('sesion')); } catch {}
+
+async function api(url, metodo = 'GET', cuerpo) {
+  const r = await fetch('/api' + url, { method: metodo, body: cuerpo && JSON.stringify(cuerpo),
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (sesion?.token || '') } });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && url !== '/login') salir();
+  if (!r.ok) throw new Error(d.error || 'Error ' + r.status);
+  return d;
+}
+function salir() {
+  sesion = null; try { localStorage.removeItem('sesion'); } catch {}
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  $('app').hidden = true; $('login').hidden = false;
+}
+async function entrar() {
+  $('login').hidden = true; $('app').hidden = false;
+  $('btnEquipo').hidden = !sesion.admin;
+  await cargarDestinos(); await cargar();
+}
+async function cargarDestinos() {
+  destinos = await api('/destinos');
+  const op = destinos.map(d => `<option value="${d.id}">${esc(d.nombre)}</option>`).join('');
+  const antes = $('fDestino').value;
+  $('fDestino').innerHTML = '<option value="">Todos</option>' + op; $('fDestino').value = antes;
+  $('forma').destino_id.innerHTML = '<option value="">Elige…</option>' + op;
+}
+let turno = 0;
+async function cargar() {
+  const mio = ++turno;
+  const q = new URLSearchParams({ nombre: $('fNombre').value, fecha: $('fFecha').value,
+    destino: $('fDestino').value, canceladas: $('fCanceladas').checked ? '1' : '' });
+  try {
+    const datos = await api('/reservas?' + q);
+    if (mio !== turno) return;
+    reservas = datos; $('err').textContent = ''; pintar();
+  } catch (e) { $('err').textContent = e.message; }
+}
+function alerta(r) {
+  if (r.cancelada) return '<span class="alerta rojo">Cancelada</span>';
+  for (const [sem, que, lim] of [[r.sem_liquidacion, 'Liquidación', r.limite_liquidacion], [r.sem_anticipo, 'Anticipo', r.limite_anticipo]]) {
+    if (sem === 'rojo') return `<span class="alerta rojo">${que} vencido</span>`;
+    if (sem === 'naranja') return `<span class="alerta naranja">${que} vence ${fechaMx(lim)}</span>`;
+  }
+  return '';
+}
+const casilla = (r, k, nombre) => `<label class="marca"><input type="checkbox" data-marca="${k}" ${r[k] ? 'checked' : ''}>${nombre}</label>`;
+function pintar() {
+  $('lista').innerHTML = reservas.map(r => `
+    <div class="item" data-id="${r.id}" tabindex="0">
+      <div>
+        <div class="nombre">${esc(r.pasajero)}</div>
+        <div class="chico">${esc(r.destino)} · ${fechaMx(r.fecha_salida)} · asientos ${r.lugares.map(l => l.asiento).join(', ') || '—'}${r.unidad > 1 ? ' · autobús ' + r.unidad : ''}</div>
+        ${alerta(r)}
+      </div>
+      ${r.cancelada ? '<span></span><span></span>' : casilla(r, 'anticipo', 'Anticipo') + casilla(r, 'liquidado', 'Liquidado')}
+    </div>`).join('') || '<p class="chico" style="text-align:center">No hay reservas.</p>';
+
+  // Mapa de ocupados cuando se filtra por destino y fecha.
+  const buses = {};
+  if ($('fDestino').value && $('fFecha').value && !$('fNombre').value)
+    reservas.filter(r => !r.cancelada).forEach(r => r.lugares.forEach(l => (buses[r.unidad] ||= []).push(l.asiento)));
+  $('ocupados').innerHTML = Object.entries(buses).map(([u, a]) =>
+    `<div class="caja"><b>Autobús ${esc(u)}: ${a.length} ocupados</b><br>${a.sort((x, y) => x - y).map(n => `<span class="asiento">${n}</span>`).join('')}</div>`).join('');
+}
+
+// ── Captura ──
+const listaAsientos = () => $('asientos').value.split(/[,\s]+/).filter(Boolean).map(Number);
+function pintarMontos(previos) {
+  const antes = previos || Object.fromEntries([...$('montos').querySelectorAll('input')].map(i => [i.dataset.asiento, i.value]));
+  $('montos').innerHTML = listaAsientos().filter(n => Number.isInteger(n) && n > 0).map(n =>
+    `<label>Asiento ${n}<input type="number" min="0" step="0.01" data-asiento="${n}" value="${esc(antes[n] ?? $('montoGeneral').value)}" style="width:110px"></label>`).join('');
+}
+function verForma(v) { $('forma').hidden = !v; $('btnManual').hidden = v; $('btnTraer').className = v ? 'grande' : 'p grande'; }
+function abrir(r) {
+  editando = r?.id || null;
+  const f = $('forma'); f.reset(); $('montos').innerHTML = ''; $('errForma').textContent = ''; $('aviso').textContent = '';
+  datosLop = r?.datos || {}; $('datosLop').innerHTML = ficha(datosLop);
+  $('titulo').textContent = r ? 'Editar reserva' : 'Nueva reserva';
+  $('voucher').value = r?.voucher || '';
+  verForma(!!r);
+  if (r) {
+    for (const k of ['pasajero','agencia','hotel','destino_id','fecha_salida','fecha_regreso','fecha_reserva','unidad']) f[k].value = r[k] ?? '';
+    $('asientos').value = r.lugares.map(l => l.asiento).join(',');
+    $('montoGeneral').value = '';
+    pintarMontos(Object.fromEntries(r.lugares.map(l => [l.asiento, l.monto])));
+  } else { $('asientos').value = ''; $('montoGeneral').value = ''; }
+  $('dlgReserva').showModal();
+}
+const normal = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+function buscarDestino(t) {
+  const n = normal(t);
+  return n ? destinos.find(d => [d.nombre, ...d.alias.split(',')].some(a => a && normal(a) === n)) : null;
+}
+$('btnTraer').onclick = async () => {
+  const num = $('voucher').value.replace(/\D/g, '');
+  if (!num) return $('aviso').textContent = 'Escribe el número de voucher';
+  $('btnTraer').disabled = true; $('aviso').textContent = 'Consultando Charter LOP, tarda unos segundos…';
+  try {
+    const d = await api('/voucher/' + num), f = $('forma');
+    for (const k of ['pasajero','agencia','hotel','fecha_salida','fecha_regreso','fecha_reserva']) f[k].value = d[k] || '';
+    datosLop = d.datos; $('datosLop').innerHTML = ficha(datosLop);
+    f.destino_id.value = buscarDestino(d.destino)?.id || '';
+    $('asientos').value = d.asientos.join(',');
+    $('montoGeneral').value = d.total && d.asientos.length ? (d.total / d.asientos.length).toFixed(2) : '';
+    $('montos').innerHTML = ''; pintarMontos({});
+    verForma(true);
+    $('aviso').textContent = 'Revisa los datos antes de guardar.' + (f.destino_id.value ? '' : ` Destino en Charter LOP: "${d.destino || 'sin dato'}". Elígelo de la lista.`);
+  } catch (e) { $('aviso').textContent = e.message; }
+  $('btnTraer').disabled = false;
+};
+$('btnManual').onclick = () => verForma(true);
+$('voucher').onkeydown = e => { if (e.key === 'Enter') $('btnTraer').click(); };
+$('asientos').oninput = () => pintarMontos();
+$('montoGeneral').oninput = () => $('montos').querySelectorAll('input').forEach(i => i.value = $('montoGeneral').value);
+$('forma').onsubmit = async e => {
+  e.preventDefault();
+  const montos = Object.fromEntries([...$('montos').querySelectorAll('input')].map(i => [i.dataset.asiento, i.value]));
+  const cuerpo = { ...Object.fromEntries(new FormData($('forma'))), voucher: $('voucher').value, datos: datosLop,
+    lugares: listaAsientos().map(n => ({ asiento: n, monto: montos[n] || 0 })) };
+  const boton = e.submitter; boton.disabled = true;
+  try {
+    await api('/reservas' + (editando ? '/' + editando : ''), editando ? 'PUT' : 'POST', cuerpo);
+    $('dlgReserva').close(); await cargar();
+  } catch (x) { $('errForma').textContent = x.message; }
+  boton.disabled = false;
+};
+
+// ── Lista y detalle ──
+function verDetalle(r) {
+  notasDe = r.id;
+  $('detalle').innerHTML = `<h3>${esc(r.pasajero)}</h3>
+    <div>${esc(r.destino)} · sale ${fechaMx(r.fecha_salida)}${r.fecha_regreso ? ' · regresa ' + fechaMx(r.fecha_regreso) : ''} · autobús ${r.unidad}</div>
+    <div class="chico">${r.voucher ? 'Voucher ' + esc(r.voucher) + ' · ' : ''}${esc(r.agencia)} ${esc(r.hotel)} · registró ${esc(r.registro)}</div>
+    <p>${r.lugares.map(l => `<span class="asiento">${l.asiento}: ${pesos(l.monto)}</span>`).join('')} ${r.cancelada ? '' : '<b>Total ' + pesos(r.total) + '</b>'}</p>
+    ${r.cancelada ? '' : `<div class="chico">${r.anticipo ? 'Anticipo recibido' : 'Anticipo antes del ' + fechaMx(r.limite_anticipo)} · ${r.liquidado ? 'Liquidado' : 'Liquidar antes del ' + fechaMx(r.limite_liquidacion)}</div>`}
+    ${ficha(r.datos) ? `<details class="chico"><summary>Todos los datos del voucher</summary>${ficha(r.datos)}</details>` : ''}`;
+  $('btnEditar').hidden = $('btnCancelar').hidden = r.cancelada;
+  $('btnEditar').onclick = () => { $('dlgDetalle').close(); abrir(r); };
+  $('btnCancelar').onclick = async () => {
+    if (!confirm(`¿Cancelar la reserva de ${r.pasajero} y liberar sus asientos?`)) return;
+    try { await api(`/reservas/${r.id}/cancelar`, 'POST'); $('dlgDetalle').close(); await cargar(); }
+    catch (x) { alert(x.message); }
+  };
+}
+async function tocar(e) {
+  const id = e.target.closest('[data-id]')?.dataset.id;
+  if (!id) return;
+  const marca = e.target.dataset.marca;
+  try {
+    if (marca) { await api('/reservas/' + id, 'PATCH', { [marca]: e.target.checked }); await cargar(); return; }
+    if (e.target.closest('.marca')) return;
+    verDetalle(reservas.find(x => x.id == id)); $('notas').innerHTML = ''; $('textoNota').value = '';
+    $('dlgDetalle').showModal(); await cargarNotas();
+  } catch (x) { await cargar(); $('err').textContent = x.message; }
+}
+$('lista').onclick = tocar;
+$('lista').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('.item')) { e.preventDefault(); tocar(e); } };
+async function cargarNotas() {
+  const n = await api(`/reservas/${notasDe}/notas`);
+  $('notas').innerHTML = n.map(x => `<p><span class="chico">${esc(new Date(x.creado).toLocaleString('es-MX', {timeZone:'America/Mexico_City'}))} · ${esc(x.nombre)}</span><br>${x.automatica ? '<i>' + esc(x.texto) + '</i>' : esc(x.texto)}</p>`).join('');
+}
+$('formaNota').onsubmit = async e => {
+  e.preventDefault();
+  try { await api(`/reservas/${notasDe}/notas`, 'POST', { texto: $('textoNota').value }); $('textoNota').value = ''; await cargarNotas(); }
+  catch (x) { alert(x.message); }
+};
+
+// ── Equipo ──
+async function cargarUsuarios() {
+  const u = await api('/usuarios');
+  $('usuarios').innerHTML = u.map(x => `<p>${esc(x.nombre)} <span class="chico">(${esc(x.usuario)}${x.admin ? ', admin' : ''}${x.activo ? '' : ', inactivo'})</span>
+    ${x.admin ? '' : `<button data-u="${x.id}" data-activo="${!x.activo}">${x.activo ? 'Desactivar' : 'Activar'}</button>`}</p>`).join('');
+}
+$('usuarios').onclick = async e => {
+  if (!e.target.dataset.u) return;
+  try { await api('/usuarios/' + e.target.dataset.u, 'PATCH', { activo: e.target.dataset.activo === 'true' }); await cargarUsuarios(); }
+  catch (x) { $('errEquipo').textContent = x.message; }
+};
+for (const [forma, url, despues] of [['formaUsuario', '/usuarios', cargarUsuarios], ['formaDestino', '/destinos', cargarDestinos]])
+  $(forma).onsubmit = async e => {
+    e.preventDefault();
+    try { await api(url, 'POST', Object.fromEntries(new FormData($(forma)))); $(forma).reset(); $('errEquipo').textContent = ''; await despues(); }
+    catch (x) { $('errEquipo').textContent = x.message; }
+  };
+
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    sesion = await api('/login', 'POST', Object.fromEntries(new FormData($('login'))));
+    try { localStorage.setItem('sesion', JSON.stringify(sesion)); } catch {}
+    $('login').reset(); $('errLogin').textContent = ''; await entrar();
+  } catch (x) { $('errLogin').textContent = x.message; }
+};
+$('btnSalir').onclick = salir;
+$('btnNueva').onclick = () => abrir();
+$('btnEquipo').onclick = async () => { await cargarUsuarios(); $('dlgEquipo').showModal(); };
+$('btnLimpiar').onclick = () => { $('fNombre').value = $('fFecha').value = $('fDestino').value = ''; $('fCanceladas').checked = false; cargar(); };
+for (const id of ['fNombre','fFecha','fDestino','fCanceladas']) $(id).oninput = cargar;
+document.querySelectorAll('[data-cerrar]').forEach(b => b.onclick = () => b.closest('dialog').close());
+if (sesion) entrar().catch(salir);
+</script>
+</body>
+</html>
