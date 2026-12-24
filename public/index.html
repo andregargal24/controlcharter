@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Control de lugares charter</title>
+<title>Charter LOP Control</title>
 <style>
-  :root{--naranja:#f47b20;--negro:#141414;--linea:#dcdcdc;--suave:#666}
+  :root{--naranja:#f79924;--negro:#141414;--linea:#dcdcdc;--suave:#666}
   *{box-sizing:border-box}
   body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#efefef;color:var(--negro)}
   header,main{max-width:900px;margin:auto;padding:16px}
@@ -17,7 +17,7 @@
   input[type=checkbox]{width:22px;height:22px;accent-color:var(--naranja);cursor:pointer}
   button{cursor:pointer}
   button.p{background:var(--naranja);border-color:var(--naranja);color:var(--negro);font-weight:700}
-  button.p:hover{background:#ff9138}
+  button.p:hover{filter:brightness(1.08)}
   :focus-visible{outline:3px solid var(--naranja);outline-offset:2px}
   h3{border-bottom:3px solid var(--naranja);padding-bottom:6px}
   button.liga{border:0;background:none;color:var(--suave);padding:4px;text-decoration:underline}
@@ -27,6 +27,13 @@
   .item{display:grid;grid-template-columns:1fr auto auto;gap:18px;align-items:center;background:#fff;border:1px solid var(--linea);border-radius:12px;padding:12px 16px;margin-bottom:8px;cursor:pointer}
   .item:hover{border-color:var(--naranja)}
   .nombre{font-weight:600}
+  .logo{display:block;width:min(340px,100%)}
+  header h1{min-width:0}
+  header button.liga{flex:none}
+  #login{background:var(--negro);border-bottom:4px solid var(--naranja);border-radius:16px;padding:26px 24px;max-width:min(380px,92vw)!important}
+  #login label{color:#ccc}
+  #login input,#login button{width:100%}
+  #login .error{color:#ff8a8a}
   .vencidos{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
   .vencidos button{font-size:14px;font-weight:600;color:#9b1c1c;border-color:#f0b4b4}
   .vencidos button.activo{background:#c22222;border-color:#c22222;color:#fff}
@@ -56,7 +63,7 @@
 </head>
 <body>
 <form id="login" class="tarjeta" style="max-width:340px;margin:12vh auto">
-  <h2>Control de lugares</h2>
+  <h1 style="text-align:center;margin:4px 0 18px"><img src="logo.png" alt="Charter LOP Control" style="width:100%"></h1>
   <p><label>Usuario<input name="usuario" required autocomplete="username"></label></p>
   <p><label>Contraseña<input name="clave" type="password" required autocomplete="current-password"></label></p>
   <button class="p">Entrar</button>
@@ -65,7 +72,7 @@
 
 <div id="app" hidden>
 <header>
-  <h1>Lugares charter</h1>
+  <h1><img class="logo" src="logo.png" alt="Charter LOP Control"></h1>
   <button class="liga" id="btnEquipo">Equipo</button>
   <button class="liga" id="btnSalir">Salir</button>
 </header>
