@@ -188,6 +188,7 @@ app.get('/api/reservas', h(async (req, res) => {
   if (q.canceladas !== '1') donde.push('NOT r.cancelada');
   const { rows } = await pool.query(
     `SELECT r.*, d.nombre AS destino, u.nombre AS registro,
+       (SELECT count(*)::int FROM notas WHERE reserva_id=r.id AND NOT automatica) AS num_notas,
        coalesce((SELECT json_agg(json_build_object('asiento', asiento, 'monto', monto) ORDER BY asiento) FROM lugares WHERE reserva_id=r.id), '[]') AS lugares
      FROM reservas r JOIN destinos d ON d.id=r.destino_id JOIN usuarios u ON u.id=r.creado_por
      ${donde.length ? 'WHERE ' + donde.join(' AND ') : ''} ORDER BY r.fecha_salida, r.id LIMIT 500`, val);

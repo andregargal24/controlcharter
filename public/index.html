@@ -24,6 +24,11 @@
   .item:hover{border-color:var(--azul)}
   .nombre{font-weight:600}
   .chico{font-size:14px;color:var(--suave)}
+  .voucher{font-size:14px;font-weight:600;color:var(--azul)}
+  .plazos{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .plazo{font-size:13px;border-radius:8px;padding:3px 9px;background:#eef1f5}
+  .plazo.naranja{background:#ffe9c7;color:#8a5200}.plazo.rojo{background:#fdd9d9;color:#9b1c1c}.plazo.pagado{background:#dcf4e3;color:#14602d}
+  .nota{font-size:12px;font-weight:600;background:#fff3b0;color:#6b5200;border-radius:99px;padding:2px 8px;margin-left:6px;white-space:nowrap}
   .alerta{font-size:14px;font-weight:600}
   .alerta.rojo{color:#c22222}.alerta.naranja{color:#a35f00}
   .marca{display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--suave);gap:3px}
@@ -179,22 +184,21 @@ async function cargar() {
     reservas = datos; $('err').textContent = ''; pintar();
   } catch (e) { $('err').textContent = e.message; }
 }
-function alerta(r) {
-  if (r.cancelada) return '<span class="alerta rojo">Cancelada</span>';
-  for (const [sem, que, lim] of [[r.sem_liquidacion, 'Liquidación', r.limite_liquidacion], [r.sem_anticipo, 'Anticipo', r.limite_anticipo]]) {
-    if (sem === 'rojo') return `<span class="alerta rojo">${que} vencido</span>`;
-    if (sem === 'naranja') return `<span class="alerta naranja">${que} vence ${fechaMx(lim)}</span>`;
-  }
-  return '';
+const alerta = () => '<span class="alerta rojo">Cancelada</span>';
+function plazo(nombre, limite, sem) {
+  const extra = { rojo: ' · vencido', naranja: ' · por vencer', pagado: ' · pagado' }[sem] || '';
+  return `<span class="plazo ${sem}">${nombre}: <b>${fechaMx(limite)}</b>${extra}</span>`;
 }
 const casilla = (r, k, nombre) => `<label class="marca"><input type="checkbox" data-marca="${k}" ${r[k] ? 'checked' : ''}>${nombre}</label>`;
 function pintar() {
   $('lista').innerHTML = reservas.map(r => `
     <div class="item" data-id="${r.id}" tabindex="0">
       <div>
-        <div class="nombre">${esc(r.pasajero)}</div>
+        <div class="nombre">${esc(r.pasajero)}${r.num_notas ? ` <span class="nota">📝 ${r.num_notas > 1 ? r.num_notas + ' notas' : 'Nota'}</span>` : ''}</div>
+        <div class="voucher">${r.voucher ? 'Voucher ' + esc(r.voucher) : 'Sin voucher'}</div>
         <div class="chico">${esc(r.destino)} · ${fechaMx(r.fecha_salida)} · asientos ${r.lugares.map(l => l.asiento).join(', ') || '—'}${r.unidad > 1 ? ' · autobús ' + r.unidad : ''}</div>
-        ${alerta(r)}
+        ${r.cancelada ? '' : `<div class="plazos">${plazo('Anticipo límite', r.limite_anticipo, r.sem_anticipo)}${plazo('Liquidación límite', r.limite_liquidacion, r.sem_liquidacion)}</div>`}
+        ${r.cancelada ? alerta(r) : ''}
       </div>
       ${r.cancelada ? '<span></span><span></span>' : casilla(r, 'anticipo', 'Anticipo') + casilla(r, 'liquidado', 'Liquidado')}
     </div>`).join('') || '<p class="chico" style="text-align:center">No hay reservas.</p>';
@@ -305,7 +309,7 @@ async function cargarNotas() {
 }
 $('formaNota').onsubmit = async e => {
   e.preventDefault();
-  try { await api(`/reservas/${notasDe}/notas`, 'POST', { texto: $('textoNota').value }); $('textoNota').value = ''; await cargarNotas(); }
+  try { await api(`/reservas/${notasDe}/notas`, 'POST', { texto: $('textoNota').value }); $('textoNota').value = ''; await cargarNotas(); await cargar(); }
   catch (x) { alert(x.message); }
 };
 
