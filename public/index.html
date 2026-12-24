@@ -5,23 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Control de lugares charter</title>
 <style>
-  :root{--azul:#1457d9;--linea:#e6e9ee;--suave:#6b7685}
+  :root{--naranja:#f47b20;--negro:#141414;--linea:#dcdcdc;--suave:#666}
   *{box-sizing:border-box}
-  body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#f7f8fa;color:#17202c}
+  body{margin:0;font:16px/1.45 system-ui,sans-serif;background:#efefef;color:var(--negro)}
   header,main{max-width:900px;margin:auto;padding:16px}
-  header{display:flex;gap:14px;align-items:center}
+  header{display:flex;gap:14px;align-items:center;max-width:none;background:var(--negro);color:#fff;border-bottom:4px solid var(--naranja);padding:14px max(16px,calc((100% - 868px)/2))}
+  header button.liga{color:#ddd}
   h1{font-size:20px;margin:0 auto 0 0}
   h3{margin:0 0 12px}
   input,select,button{font:inherit;padding:11px 12px;border:1px solid #cfd5de;border-radius:10px;background:#fff;color:inherit;max-width:100%}
-  input[type=checkbox]{width:22px;height:22px;accent-color:var(--azul);cursor:pointer}
+  input[type=checkbox]{width:22px;height:22px;accent-color:var(--naranja);cursor:pointer}
   button{cursor:pointer}
-  button.p{background:var(--azul);border-color:var(--azul);color:#fff;font-weight:600}
+  button.p{background:var(--naranja);border-color:var(--naranja);color:var(--negro);font-weight:700}
+  button.p:hover{background:#ff9138}
+  :focus-visible{outline:3px solid var(--naranja);outline-offset:2px}
+  h3{border-bottom:3px solid var(--naranja);padding-bottom:6px}
   button.liga{border:0;background:none;color:var(--suave);padding:4px;text-decoration:underline}
   .grande{width:100%;padding:15px;font-size:18px}
   .filtros{display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px;margin:14px 0}
   .filtros>*{min-width:0;width:100%}
   .item{display:grid;grid-template-columns:1fr auto auto;gap:18px;align-items:center;background:#fff;border:1px solid var(--linea);border-radius:12px;padding:12px 16px;margin-bottom:8px;cursor:pointer}
-  .item:hover{border-color:var(--azul)}
+  .item:hover{border-color:var(--naranja)}
   .nombre{font-weight:600}
   .vencidos{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
   .vencidos button{font-size:14px;font-weight:600;color:#9b1c1c;border-color:#f0b4b4}
@@ -29,15 +33,15 @@
   .item.vencido{border:2px solid #d93636;background:#fff5f5}
   .sello{display:inline-block;background:#c22222;color:#fff;font-size:12px;font-weight:700;border-radius:6px;padding:3px 8px;margin:6px 6px 0 0}
   .chico{font-size:14px;color:var(--suave)}
-  .voucher{font-size:14px;font-weight:600;color:var(--azul)}
+  .voucher{font-size:14px;font-weight:700;color:#b4530a}
   .plazos{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-  .plazo{font-size:13px;border-radius:8px;padding:3px 9px;background:#eef1f5}
-  .plazo.naranja{background:#ffe9c7;color:#8a5200}.plazo.rojo{background:#fdd9d9;color:#9b1c1c}.plazo.pagado{background:#dcf4e3;color:#14602d}
-  .nota{font-size:12px;font-weight:600;background:#fff3b0;color:#6b5200;border-radius:99px;padding:2px 8px;margin-left:6px;white-space:nowrap}
+  .plazo{font-size:13px;border-radius:8px;padding:3px 9px;background:#ececec}
+  .plazo.naranja{background:#fff1a8;color:#5c4700}.plazo.rojo{background:#fdd9d9;color:#9b1c1c}.plazo.pagado{background:#dcf4e3;color:#14602d}
+  .nota{font-size:12px;font-weight:600;background:var(--negro);color:#fff;border-radius:99px;padding:2px 8px;margin-left:6px;white-space:nowrap}
   .alerta{font-size:14px;font-weight:600}
   .alerta.rojo{color:#c22222}.alerta.naranja{color:#a35f00}
   .marca{display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--suave);gap:3px}
-  .asiento{display:inline-block;min-width:34px;text-align:center;background:#eef2f8;border-radius:6px;margin:2px;padding:3px 6px}
+  .asiento{display:inline-block;min-width:34px;text-align:center;background:#e6e6e6;border-radius:6px;margin:2px;padding:3px 6px}
   .caja{background:#fff;border:1px solid var(--linea);border-radius:12px;padding:10px 16px;margin-bottom:8px}
   label{display:flex;flex-direction:column;font-size:13px;color:var(--suave);gap:3px;min-width:0}
   .dos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
