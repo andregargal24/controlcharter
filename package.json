@@ -1,0 +1,13 @@
+{
+  "name": "control-lugares",
+  "version": "1.0.0",
+  "description": "Control de lugares charter - La Operadora SLP",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test/api.js" },
+  "dependencies": {
+    "express": "^4.21.0",
+    "pg": "^8.13.0",
+    "puppeteer-core": "^23.0.0"
+  },
+  "engines": { "node": ">=20" }
+}
