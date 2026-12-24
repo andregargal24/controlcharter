@@ -102,14 +102,14 @@ function validar(b) {
 }
 const CAMPOS = ['voucher', 'destino_id', 'fecha_salida', 'fecha_regreso', 'fecha_reserva', 'unidad', 'pasajero', 'agencia', 'hotel', 'datos'];
 
-async function ponerLugares(c, id, d) {
+async function ponerLugares(c, id, d, yo) {
   const { rows } = await c.query(
-    `SELECT l.asiento, r.pasajero, u.nombre FROM lugares l JOIN reservas r ON r.id=l.reserva_id
+    `SELECT l.asiento, r.pasajero, r.creado_por, u.nombre FROM lugares l JOIN reservas r ON r.id=l.reserva_id
      JOIN usuarios u ON u.id=r.creado_por
      WHERE l.destino_id=$1 AND l.fecha_salida=$2 AND l.unidad=$3 AND l.asiento = ANY($4) ORDER BY l.asiento`,
     [d.destino_id, d.fecha_salida, d.unidad, d.lugares.map(l => l.asiento)]);
   if (rows.length) throw error(409, 'Asientos ya ocupados: ' +
-    rows.map(r => `${r.asiento} (${r.pasajero}, registró ${r.nombre})`).join('; '));
+    rows.map(r => `${r.asiento} (${yo.admin || r.creado_por === yo.id ? r.pasajero + ', ' : ''}registró ${r.nombre})`).join('; '));
   for (const l of d.lugares)
     await c.query('INSERT INTO lugares VALUES ($1,$2,$3,$4,$5,$6)', [id, d.destino_id, d.fecha_salida, d.unidad, l.asiento, l.monto]);
 }
@@ -122,9 +122,14 @@ const traducir = e => {
   if (e.code === '23503') throw error(400, 'Elige un destino válido');
   throw e;
 };
-async function bloquear(c, id) {
+const esSuya = (r, yo) => r && (yo.admin || r.creado_por === yo.id);
+async function exigirSuya(id, yo) {
+  const { rows } = await pool.query('SELECT creado_por FROM reservas WHERE id=$1', [Number(id) || 0]);
+  if (!esSuya(rows[0], yo)) throw error(404, 'No existe la reserva');
+}
+async function bloquear(c, id, yo) {
   const { rows } = await c.query('SELECT * FROM reservas WHERE id=$1 FOR UPDATE', [Number(id) || 0]);
-  if (!rows[0]) throw error(404, 'No existe la reserva');
+  if (!esSuya(rows[0], yo)) throw error(404, 'No existe la reserva');
   if (rows[0].cancelada) throw error(409, 'La reserva está cancelada');
   return rows[0];
 }
@@ -135,7 +140,7 @@ app.post('/api/reservas', h(async (req, res) => {
     const { rows } = await c.query(
       `INSERT INTO reservas (${CAMPOS}, creado_por) VALUES (${CAMPOS.map((_, i) => '$' + (i + 1))}, $${CAMPOS.length + 1}) RETURNING id`,
       [...CAMPOS.map(k => d[k]), req.usuario.id]);
-    await ponerLugares(c, rows[0].id, d);
+    await ponerLugares(c, rows[0].id, d, req.usuario);
     await nota(c, rows[0].id, req.usuario.id, 'Registró la reserva');
     return rows[0].id;
   }).catch(traducir);
@@ -145,11 +150,11 @@ app.post('/api/reservas', h(async (req, res) => {
 app.put('/api/reservas/:id', h(async (req, res) => {
   const d = validar(req.body);
   await tx(async c => {
-    const r = await bloquear(c, req.params.id);
+    const r = await bloquear(c, req.params.id, req.usuario);
     await c.query(`UPDATE reservas SET ${CAMPOS.map((k, i) => `${k}=$${i + 1}`)} WHERE id=$${CAMPOS.length + 1}`,
       [...CAMPOS.map(k => d[k]), r.id]);
     await c.query('DELETE FROM lugares WHERE reserva_id=$1', [r.id]);
-    await ponerLugares(c, r.id, d);
+    await ponerLugares(c, r.id, d, req.usuario);
     await nota(c, r.id, req.usuario.id, `Editó la reserva (asientos: ${d.lugares.map(l => l.asiento).join(', ')})`);
   }).catch(traducir);
   res.json({ ok: true });
@@ -157,7 +162,7 @@ app.put('/api/reservas/:id', h(async (req, res) => {
 
 app.patch('/api/reservas/:id', h(async (req, res) => {
   await tx(async c => {
-    const r = await bloquear(c, req.params.id);
+    const r = await bloquear(c, req.params.id, req.usuario);
     for (const k of ['anticipo', 'liquidado']) {
       if (typeof req.body[k] !== 'boolean' || req.body[k] === r[k]) continue;
       await c.query(`UPDATE reservas SET ${k}=$1 WHERE id=$2`, [req.body[k], r.id]);
@@ -170,7 +175,7 @@ app.patch('/api/reservas/:id', h(async (req, res) => {
 // Cancelar libera los asientos pero conserva el historial.
 app.post('/api/reservas/:id/cancelar', h(async (req, res) => {
   await tx(async c => {
-    const r = await bloquear(c, req.params.id);
+    const r = await bloquear(c, req.params.id, req.usuario);
     const { rows } = await c.query('DELETE FROM lugares WHERE reserva_id=$1 RETURNING asiento', [r.id]);
     await c.query('UPDATE reservas SET cancelada=true WHERE id=$1', [r.id]);
     await nota(c, r.id, req.usuario.id, `Canceló y liberó asientos: ${rows.map(x => x.asiento).join(', ')}`);
@@ -186,6 +191,7 @@ app.get('/api/reservas', h(async (req, res) => {
   if (q.fecha && esFecha(q.fecha)) agregar('r.fecha_salida = ?', q.fecha);
   if (q.destino) agregar('r.destino_id = ?', Number(q.destino) || 0);
   if (q.canceladas !== '1') donde.push('NOT r.cancelada');
+  if (!req.usuario.admin) agregar('r.creado_por = ?', req.usuario.id);
   const { rows } = await pool.query(
     `SELECT r.*, d.nombre AS destino, u.nombre AS registro,
        (SELECT count(*)::int FROM notas WHERE reserva_id=r.id AND NOT automatica) AS num_notas,
@@ -202,7 +208,15 @@ app.get('/api/reservas', h(async (req, res) => {
   }));
 }));
 
+// Solo números de asiento, sin datos de las reservas de otros.
+app.get('/api/ocupados', h(async (req, res) => {
+  const fecha = texto(req.query.fecha, 10), destino = Number(req.query.destino) || 0;
+  if (!esFecha(fecha)) return res.json([]);
+  res.json((await pool.query('SELECT unidad, asiento FROM lugares WHERE destino_id=$1 AND fecha_salida=$2 ORDER BY unidad, asiento', [destino, fecha])).rows);
+}));
+
 app.get('/api/reservas/:id/notas', h(async (req, res) => {
+  await exigirSuya(req.params.id, req.usuario);
   res.json((await pool.query(
     `SELECT n.texto, n.automatica, n.creado, u.nombre FROM notas n JOIN usuarios u ON u.id=n.usuario_id
      WHERE reserva_id=$1 ORDER BY n.id DESC`, [Number(req.params.id) || 0])).rows);
@@ -210,6 +224,7 @@ app.get('/api/reservas/:id/notas', h(async (req, res) => {
 app.post('/api/reservas/:id/notas', h(async (req, res) => {
   const t = texto(req.body.texto, 1000);
   if (!t) throw error(400, 'Escribe la nota');
+  await exigirSuya(req.params.id, req.usuario);
   await nota(pool, Number(req.params.id) || 0, req.usuario.id, t, false).catch(traducir);
   res.json({ ok: true });
 }));

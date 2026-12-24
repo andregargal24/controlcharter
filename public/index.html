@@ -165,7 +165,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const pesos = n => Number(n).toLocaleString('es-MX', {style:'currency', currency:'MXN'});
 const ficha = d => Object.entries(d || {}).filter(([, v]) => v).map(([k, v]) => `<div><b>${esc(k)}</b> ${esc(v)}</div>`).join('');
 const fechaMx = s => s ? s.split('-').reverse().join('/') : '';
-let soloVencido = '', sesion = null, reservas = [], destinos = [], editando = null, notasDe = null, datosLop = {};
+let ocupados = [], soloVencido = '', sesion = null, reservas = [], destinos = [], editando = null, notasDe = null, datosLop = {};
 try { sesion = JSON.parse(localStorage.getItem('sesion')); } catch {}
 
 async function api(url, metodo = 'GET', cuerpo) {
@@ -199,9 +199,11 @@ async function cargar() {
   const q = new URLSearchParams({ nombre: $('fNombre').value, fecha: $('fFecha').value,
     destino: $('fDestino').value, canceladas: $('fCanceladas').checked ? '1' : '' });
   try {
-    const datos = await api('/reservas?' + q);
+    const conFecha = $('fDestino').value && $('fFecha').value;
+    const [datos, asientos] = await Promise.all([api('/reservas?' + q),
+      conFecha ? api('/ocupados?' + new URLSearchParams({ destino: $('fDestino').value, fecha: $('fFecha').value })) : []]);
     if (mio !== turno) return;
-    reservas = datos; $('err').textContent = ''; pintar();
+    ocupados = asientos; reservas = datos; $('err').textContent = ''; pintar();
   } catch (e) { $('err').textContent = e.message; }
 }
 const alerta = () => '<span class="alerta rojo">Cancelada</span>';
@@ -226,7 +228,7 @@ function pintar() {
       <div>
         <div class="nombre">${esc(r.pasajero)}${r.num_notas ? ` <span class="nota">📝 ${r.num_notas > 1 ? r.num_notas + ' notas' : 'Nota'}</span>` : ''}</div>
         <div class="voucher">${r.voucher ? 'Voucher ' + esc(r.voucher) : 'Sin voucher'}</div>
-        <div class="chico">${esc(r.destino)} · ${fechaMx(r.fecha_salida)} · asientos ${r.lugares.map(l => l.asiento).join(', ') || '—'}${r.unidad > 1 ? ' · autobús ' + r.unidad : ''}</div>
+        <div class="chico">${esc(r.destino)} · ${fechaMx(r.fecha_salida)} · asientos ${r.lugares.map(l => l.asiento).join(', ') || '—'}${r.unidad > 1 ? ' · autobús ' + r.unidad : ''}${sesion.admin ? ' · registró ' + esc(r.registro) : ''}</div>
         ${r.cancelada ? '' : `<div class="plazos">${plazo('Anticipo límite', r.limite_anticipo, r.sem_anticipo)}${plazo('Liquidación límite', r.limite_liquidacion, r.sem_liquidacion)}</div>`}
         ${r.cancelada ? alerta(r) : sellos(r)}
       </div>
@@ -235,8 +237,7 @@ function pintar() {
 
   // Mapa de ocupados cuando se filtra por destino y fecha.
   const buses = {};
-  if ($('fDestino').value && $('fFecha').value && !$('fNombre').value)
-    reservas.filter(r => !r.cancelada).forEach(r => r.lugares.forEach(l => (buses[r.unidad] ||= []).push(l.asiento)));
+  ocupados.forEach(o => (buses[o.unidad] ||= []).push(o.asiento));
   $('ocupados').innerHTML = Object.entries(buses).map(([u, a]) =>
     `<div class="caja"><b>Autobús ${esc(u)}: ${a.length} ocupados</b><br>${a.sort((x, y) => x - y).map(n => `<span class="asiento">${n}</span>`).join('')}</div>`).join('');
 }

@@ -20,6 +20,8 @@
 Las tablas se crean solas. ADMIN_USER y ADMIN_PASSWORD solo se usan en el primer arranque.
 
 ## Cómo funciona
+- Cada usuario ve y modifica solo sus reservas; el administrador ve todas.
+  Los asientos ocupados se bloquean para todos, sin mostrar de quién es la reserva.
 - Un asiento no se puede repetir en el mismo destino + fecha de salida + número de autobús.
   El origen no se toma en cuenta: si hay dos autobuses, usa autobús 1 y 2.
 - Cancelar libera los asientos y conserva la reserva con su historial.
