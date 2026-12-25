@@ -36,6 +36,7 @@
   #login label{color:#ccc}
   #login input,#login button{width:100%}
   #login .error{color:#ff8a8a}
+  .saludo{margin:0 0 14px;font-size:18px;font-weight:600;border-left:5px solid var(--naranja);padding-left:12px}
   .vencidos{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
   .vencidos button{font-size:14px;font-weight:600;color:#9b1c1c;border-color:#f0b4b4}
   .vencidos button.activo{background:#c22222;border-color:#c22222;color:#fff}
@@ -79,6 +80,7 @@
   <button class="liga" id="btnSalir">Salir</button>
 </header>
 <main>
+  <p class="saludo" id="saludo"></p>
   <button class="p grande" id="btnNueva">+ Nueva reserva</button>
   <button class="grande" id="btnExportar" style="margin-top:8px">Exportar a Excel</button>
   <div class="filtros">
@@ -205,6 +207,7 @@ function salir() {
 async function entrar() {
   $('login').hidden = true; $('app').hidden = false;
   $('btnEquipo').hidden = !sesion.admin;
+  $('saludo').textContent = `¡Hola, ${sesion.nombre}! Hoy es un excelente día para mantenernos organizados.`;
   await cargarDestinos(); await cargar();
 }
 async function cargarDestinos() {
