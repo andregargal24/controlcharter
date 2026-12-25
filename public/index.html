@@ -86,7 +86,7 @@
 <main>
   <p class="saludo" id="saludo"></p>
   <div id="pendientes"></div>
-  <button class="p grande" id="btnNueva">+ Nueva reserva</button>
+  <button class="p grande" id="btnNueva">+ Nuevo registro</button>
   <button class="grande" id="btnExportar" style="margin-top:8px">Exportar a Excel</button>
   <div class="filtros">
     <input id="fNombre" type="search" placeholder="Buscar pasajero" aria-label="Pasajero">
@@ -274,7 +274,7 @@ function pintar() {
         ${r.cancelada ? alerta(r) : sellos(r)}
       </div>
       ${r.cancelada ? '<span></span><span></span>' : casilla(r, 'anticipo', 'Anticipo') + casilla(r, 'liquidado', 'Liquidado')}
-    </div>`).join('') || '<p class="chico" style="text-align:center">No hay reservas.</p>';
+    </div>`).join('') || '<p class="chico" style="text-align:center">No hay registros.</p>';
 
   // Mapa de ocupados cuando se filtra por destino y fecha.
   const buses = {};
@@ -309,7 +309,7 @@ function abrir(r) {
   editando = r?.id || null;
   const f = $('forma'); f.reset(); $('montos').innerHTML = ''; $('errForma').textContent = ''; $('aviso').textContent = '';
   datosLop = r?.datos || {}; $('datosLop').innerHTML = ficha(datosLop);
-  $('titulo').textContent = r ? 'Editar reserva' : 'Nueva reserva';
+  $('titulo').textContent = r ? 'Editar registro' : 'Nuevo registro';
   $('voucher').value = r?.voucher || '';
   verForma(!!r);
   if (r) {

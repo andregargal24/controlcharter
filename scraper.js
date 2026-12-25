@@ -62,7 +62,12 @@ async function abrirPagina() {
   pagina = await navegador.newPage();
   await pagina.setViewport({ width: 1280, height: 900 });
   await pagina.setRequestInterception(true);
-  pagina.on('request', r => (['image', 'font', 'media'].includes(r.resourceType()) ? r.abort() : r.continue()));
+  // Solo lectura: nunca se envían órdenes de modificar o borrar a Charter LOP.
+  pagina.on('request', r => {
+    const escribe = ['PUT', 'PATCH', 'DELETE'].includes(r.method());
+    if (escribe) console.log('[scraper] Bloqueado por solo lectura:', r.method(), new URL(r.url()).pathname);
+    return escribe || ['image', 'font', 'media'].includes(r.resourceType()) ? r.abort() : r.continue();
+  });
   // Registra las direcciones de datos que usa Charter LOP (sin valores), para acelerar después.
   const vistas = new Set();
   pagina.on('request', r => {

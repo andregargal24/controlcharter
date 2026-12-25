@@ -20,6 +20,7 @@
 Las tablas se crean solas. ADMIN_USER y ADMIN_PASSWORD solo se usan en el primer arranque.
 
 ## Cómo funciona
+- Es solo un registro: no reserva ni cancela en Charter LOP. Eso se hace a mano en su sistema.
 - Cada usuario ve y modifica solo sus reservas; el administrador ve todas.
   Los asientos ocupados se bloquean para todos, sin mostrar de quién es la reserva.
 - Un asiento no se puede repetir en el mismo destino + fecha de salida + número de autobús.
