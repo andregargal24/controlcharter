@@ -4,6 +4,7 @@ const { pool, tx, iniciar } = require('./db');
 const auth = require('./auth');
 const reglas = require('./reglas');
 const { consultar } = require('./scraper');
+const { libro, fechaMx } = require('./exportar');
 
 const app = express();
 app.use(express.json({ limit: '100kb' }));
@@ -198,14 +199,39 @@ app.get('/api/reservas', h(async (req, res) => {
        coalesce((SELECT json_agg(json_build_object('asiento', asiento, 'monto', monto) ORDER BY asiento) FROM lugares WHERE reserva_id=r.id), '[]') AS lugares
      FROM reservas r JOIN destinos d ON d.id=r.destino_id JOIN usuarios u ON u.id=r.creado_por
      ${donde.length ? 'WHERE ' + donde.join(' AND ') : ''} ORDER BY r.fecha_salida, r.id LIMIT 500`, val);
-  res.json(rows.map(r => {
+  res.json(rows.map(conPlazos));
+}));
+
+function conPlazos(r) {
     const la = reglas.limiteAnticipo(r.fecha_reserva, r.fecha_salida);
     const ll = reglas.limiteLiquidacion(r.fecha_salida, r.lugares.length);
     return { ...r, limite_anticipo: la, limite_liquidacion: ll,
       sem_anticipo: reglas.semaforo(la, r.anticipo || r.liquidado, 2),
       sem_liquidacion: reglas.semaforo(ll, r.liquidado, 5),
       total: r.lugares.reduce((s, l) => s + Number(l.monto), 0) };
-  }));
+}
+
+// Excel: por fecha de salida, o pasajeros cuyo viaje cae dentro de las fechas.
+app.get('/api/exportar', h(async (req, res) => {
+  const desde = texto(req.query.desde, 10), hasta = texto(req.query.hasta, 10);
+  const viajando = req.query.tipo === 'viajando';
+  if (!esFecha(desde) || !esFecha(hasta) || desde > hasta) throw error(400, 'Revisa las fechas');
+  const val = [desde, hasta];
+  const donde = ['NOT r.cancelada', viajando
+    ? 'r.fecha_salida <= $2 AND greatest(coalesce(r.fecha_regreso, r.fecha_salida), r.fecha_salida) >= $1'
+    : 'r.fecha_salida BETWEEN $1 AND $2'];
+  const agregar = (col, v) => { val.push(v); donde.push(`${col} = $${val.length}`); };
+  if (req.query.destino) agregar('r.destino_id', Number(req.query.destino) || 0);
+  if (!req.usuario.admin) agregar('r.creado_por', req.usuario.id);
+  const { rows } = await pool.query(
+    `SELECT r.*, d.nombre AS destino, u.nombre AS registro,
+       coalesce((SELECT json_agg(json_build_object('asiento', asiento, 'monto', monto) ORDER BY asiento) FROM lugares WHERE reserva_id=r.id), '[]') AS lugares,
+       (SELECT string_agg(texto, ' | ' ORDER BY id) FROM notas WHERE reserva_id=r.id AND NOT automatica) AS notas_texto
+     FROM reservas r JOIN destinos d ON d.id=r.destino_id JOIN usuarios u ON u.id=r.creado_por
+     WHERE ${donde.join(' AND ')} ORDER BY r.fecha_salida, d.nombre, r.unidad, r.pasajero`, val);
+  const titulo = `${viajando ? 'Pasajeros viajando' : 'Salidas'} del ${fechaMx(desde)} al ${fechaMx(hasta)}`;
+  res.attachment(`${viajando ? 'viajando' : 'salidas'} ${desde} a ${hasta}.xlsx`);
+  res.send(Buffer.from(await libro(rows.map(conPlazos), titulo)));
 }));
 
 // Solo números de asiento, sin datos de las reservas de otros.

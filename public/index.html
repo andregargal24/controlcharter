@@ -80,6 +80,7 @@
 </header>
 <main>
   <button class="p grande" id="btnNueva">+ Nueva reserva</button>
+  <button class="grande" id="btnExportar" style="margin-top:8px">Exportar a Excel</button>
   <div class="filtros">
     <input id="fNombre" type="search" placeholder="Buscar pasajero" aria-label="Pasajero">
     <input id="fFecha" type="date" aria-label="Fecha de salida" title="Fecha de salida">
@@ -144,6 +145,24 @@
     <span><button id="btnEditar">Editar</button> <button id="btnCancelar">Cancelar reserva</button></span>
     <button data-cerrar>Cerrar</button>
   </div>
+</dialog>
+
+<dialog id="dlgExportar">
+  <h3>Exportar a Excel</h3>
+  <form id="formaExportar">
+    <p><label>Qué quiero ver<select name="tipo">
+      <option value="salidas">Salidas entre estas fechas</option>
+      <option value="viajando">Pasajeros viajando en estas fechas</option>
+    </select></label></p>
+    <div class="dos">
+      <label>Del<input name="desde" type="date" required></label>
+      <label>Al<input name="hasta" type="date" required></label>
+    </div>
+    <p><label>Destino<select name="destino"></select></label></p>
+    <div class="error" id="errExportar"></div>
+    <button class="p grande">Descargar Excel</button>
+  </form>
+  <p style="text-align:center"><button type="button" class="liga" data-cerrar>Cerrar</button></p>
 </dialog>
 
 <dialog id="dlgEquipo">
@@ -373,6 +392,27 @@ $('login').onsubmit = async e => {
   } catch (x) { $('errLogin').textContent = x.message; }
 };
 $('btnSalir').onclick = salir;
+$('btnExportar').onclick = () => {
+  const f = $('formaExportar');
+  f.destino.innerHTML = $('fDestino').innerHTML; f.destino.value = $('fDestino').value;
+  f.desde.value ||= $('fFecha').value; f.hasta.value ||= $('fFecha').value;
+  $('errExportar').textContent = ''; $('dlgExportar').showModal();
+};
+$('formaExportar').onsubmit = async e => {
+  e.preventDefault();
+  const q = new URLSearchParams(new FormData($('formaExportar'))), boton = e.submitter;
+  boton.disabled = true; $('errExportar').textContent = '';
+  try {
+    const r = await fetch('/api/exportar?' + q, { headers: { Authorization: 'Bearer ' + sesion.token } });
+    if (r.status === 401) return salir();
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'No se pudo exportar');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await r.blob());
+    a.download = `${q.get('tipo')} ${q.get('desde')} a ${q.get('hasta')}.xlsx`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (x) { $('errExportar').textContent = x.message; }
+  finally { boton.disabled = false; }
+};
 document.querySelectorAll('[data-vencido]').forEach(b => b.onclick = () => {
   soloVencido = soloVencido === b.dataset.vencido ? '' : b.dataset.vencido; pintar();
 });
