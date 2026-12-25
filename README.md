@@ -24,7 +24,8 @@ Las tablas se crean solas. ADMIN_USER y ADMIN_PASSWORD solo se usan en el primer
   Los asientos ocupados se bloquean para todos, sin mostrar de quién es la reserva.
 - Un asiento no se puede repetir en el mismo destino + fecha de salida + número de autobús.
   El origen no se toma en cuenta: si hay dos autobuses, usa autobús 1 y 2.
-- Cancelar libera los asientos y conserva la reserva con su historial.
+- Eliminar un registro no cancela nada en Charter LOP. Los asientos siguen bloqueados y queda un
+  recordatorio hasta marcar "Ya los liberé". El historial se conserva.
 - Anticipo: 7 días hábiles (no descuenta días festivos).
 - Liquidación: 1-4 asientos 7 días antes; 5-9, 15; 10-19, 21; 20 o más, 30.
 - "Traer de Charter LOP" solo llena el formulario; se guarda hasta que presionas Guardar.

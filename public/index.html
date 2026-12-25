@@ -37,6 +37,10 @@
   #login input,#login button{width:100%}
   #login .error{color:#ff8a8a}
   .saludo{margin:0 0 14px;font-size:18px;font-weight:600;border-left:5px solid var(--naranja);padding-left:12px}
+  .aviso-grande{font-size:21px;font-weight:800;line-height:1.3;color:#9b1c1c;background:#fdd9d9;border:3px solid #c22222;border-radius:12px;padding:16px;text-align:center}
+  button.peligro{background:#c22222;border-color:#c22222;color:#fff;font-weight:700}
+  .pendientes{background:#fff1a8;border:2px solid #d9a400;border-radius:12px;padding:12px 16px;margin-bottom:14px}
+  .pendientes .fila{justify-content:space-between;align-items:center;border-top:1px solid #d9a400;margin-top:8px;padding-top:8px}
   .vencidos{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
   .vencidos button{font-size:14px;font-weight:600;color:#9b1c1c;border-color:#f0b4b4}
   .vencidos button.activo{background:#c22222;border-color:#c22222;color:#fff}
@@ -81,6 +85,7 @@
 </header>
 <main>
   <p class="saludo" id="saludo"></p>
+  <div id="pendientes"></div>
   <button class="p grande" id="btnNueva">+ Nueva reserva</button>
   <button class="grande" id="btnExportar" style="margin-top:8px">Exportar a Excel</button>
   <div class="filtros">
@@ -89,7 +94,7 @@
     <select id="fDestino" aria-label="Destino"></select>
   </div>
   <div class="fila" style="justify-content:space-between">
-    <label style="flex-direction:row;align-items:center"><input id="fCanceladas" type="checkbox"> Ver canceladas</label>
+    <label style="flex-direction:row;align-items:center"><input id="fCanceladas" type="checkbox"> Ver eliminadas</label>
     <button class="liga" id="btnLimpiar">Quitar filtros</button>
   </div>
   <div class="vencidos">
@@ -144,7 +149,7 @@
   <form id="formaNota" class="fila"><input id="textoNota" placeholder="Escribe una nota" required style="flex:1"><button class="p">Agregar</button></form>
   <div id="notas"></div>
   <div class="fila" style="justify-content:space-between;margin-top:12px">
-    <span><button id="btnEditar">Editar</button> <button id="btnCancelar">Cancelar reserva</button></span>
+    <span><button id="btnEditar">Editar</button> <button id="btnCancelar">Eliminar registro</button></span>
     <button data-cerrar>Cerrar</button>
   </div>
 </dialog>
@@ -165,6 +170,18 @@
     <button class="p grande">Descargar Excel</button>
   </form>
   <p style="text-align:center"><button type="button" class="liga" data-cerrar>Cerrar</button></p>
+</dialog>
+
+<dialog id="dlgEliminar">
+  <h3>¿Seguro que quieres eliminar el registro?</h3>
+  <p id="quienElimina"></p>
+  <p class="aviso-grande">ELIMINAR EL REGISTRO NO CANCELA LOS LUGARES EN CHARTER LOP.<br>TIENES QUE LIBERARLOS A MANO.</p>
+  <p class="chico">Quedará un recordatorio hasta que marques que ya los liberaste.</p>
+  <div class="error" id="errEliminar"></div>
+  <div class="fila" style="justify-content:space-between">
+    <button data-cerrar>No, regresar</button>
+    <button class="peligro" id="btnSiEliminar">Sí, eliminar registro</button>
+  </div>
 </dialog>
 
 <dialog id="dlgEquipo">
@@ -224,13 +241,13 @@ async function cargar() {
     destino: $('fDestino').value, canceladas: $('fCanceladas').checked ? '1' : '' });
   try {
     const conFecha = $('fDestino').value && $('fFecha').value;
-    const [datos, asientos] = await Promise.all([api('/reservas?' + q),
-      conFecha ? api('/ocupados?' + new URLSearchParams({ destino: $('fDestino').value, fecha: $('fFecha').value })) : []]);
+    const [datos, asientos, porLiberar] = await Promise.all([api('/reservas?' + q),
+      conFecha ? api('/ocupados?' + new URLSearchParams({ destino: $('fDestino').value, fecha: $('fFecha').value })) : [], api('/pendientes')]);
     if (mio !== turno) return;
-    ocupados = asientos; reservas = datos; $('err').textContent = ''; pintar();
+    ocupados = asientos; reservas = datos; pintarPendientes(porLiberar); $('err').textContent = ''; pintar();
   } catch (e) { $('err').textContent = e.message; }
 }
-const alerta = () => '<span class="alerta rojo">Cancelada</span>';
+const alerta = () => '<span class="alerta rojo">Eliminada</span>';
 function plazo(nombre, limite, sem) {
   const extra = { rojo: ' · vencido', naranja: ' · por vencer', pagado: ' · pagado' }[sem] || '';
   return `<span class="plazo ${sem}">${nombre}: <b>${fechaMx(limite)}</b>${extra}</span>`;
@@ -265,6 +282,20 @@ function pintar() {
   $('ocupados').innerHTML = Object.entries(buses).map(([u, a]) =>
     `<div class="caja"><b>Autobús ${esc(u)}: ${a.length} ocupados</b><br>${a.sort((x, y) => x - y).map(n => `<span class="asiento">${n}</span>`).join('')}</div>`).join('');
 }
+
+// Recordatorio: siempre visible, sin importar los filtros.
+function pintarPendientes(lista) {
+  $('pendientes').innerHTML = lista.length ? `<div class="pendientes"><b>⚠️ Pendiente de liberar en Charter LOP (${lista.length})</b>` +
+    lista.map(p => `<div class="fila"><span>${esc(p.pasajero)} · ${p.voucher ? 'voucher ' + esc(p.voucher) : 'sin voucher'}<br>
+      <span class="chico">${esc(p.destino)} · ${fechaMx(p.fecha_salida)} · asientos ${esc(p.asientos)}${sesion.admin ? ' · registró ' + esc(p.registro) : ''}</span></span>
+      <button data-liberar="${p.id}">Ya los liberé</button></div>`).join('') + '</div>' : '';
+}
+$('pendientes').onclick = async e => {
+  const id = e.target.dataset.liberar;
+  if (!id || !confirm('¿Ya liberaste estos lugares en Charter LOP?')) return;
+  try { await api(`/reservas/${id}/liberar`, 'POST'); await cargar(); }
+  catch (x) { $('err').textContent = x.message; }
+};
 
 // ── Captura ──
 const listaAsientos = () => $('asientos').value.split(/[,\s]+/).filter(Boolean).map(Number);
@@ -339,10 +370,18 @@ function verDetalle(r) {
     ${ficha(r.datos) ? `<details class="chico"><summary>Todos los datos del voucher</summary>${ficha(r.datos)}</details>` : ''}`;
   $('btnEditar').hidden = $('btnCancelar').hidden = r.cancelada;
   $('btnEditar').onclick = () => { $('dlgDetalle').close(); abrir(r); };
-  $('btnCancelar').onclick = async () => {
-    if (!confirm(`¿Cancelar la reserva de ${r.pasajero} y liberar sus asientos?`)) return;
-    try { await api(`/reservas/${r.id}/cancelar`, 'POST'); $('dlgDetalle').close(); await cargar(); }
-    catch (x) { alert(x.message); }
+  $('btnCancelar').onclick = () => {
+    $('quienElimina').textContent = `${r.pasajero}${r.voucher ? ' · voucher ' + r.voucher : ''} · asientos ${r.lugares.map(l => l.asiento).join(', ')}`;
+    $('errEliminar').textContent = '';
+    $('btnSiEliminar').onclick = async () => {
+      $('btnSiEliminar').disabled = true;
+      try {
+        await api(`/reservas/${r.id}/cancelar`, 'POST');
+        $('dlgEliminar').close(); $('dlgDetalle').close(); await cargar(); window.scrollTo(0, 0);
+      } catch (x) { $('errEliminar').textContent = x.message; }
+      $('btnSiEliminar').disabled = false;
+    };
+    $('dlgEliminar').showModal();
   };
 }
 async function tocar(e) {

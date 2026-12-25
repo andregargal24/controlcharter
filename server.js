@@ -105,12 +105,12 @@ const CAMPOS = ['voucher', 'destino_id', 'fecha_salida', 'fecha_regreso', 'fecha
 
 async function ponerLugares(c, id, d, yo) {
   const { rows } = await c.query(
-    `SELECT l.asiento, r.pasajero, r.creado_por, u.nombre FROM lugares l JOIN reservas r ON r.id=l.reserva_id
+    `SELECT l.asiento, r.pasajero, r.creado_por, r.cancelada, u.nombre FROM lugares l JOIN reservas r ON r.id=l.reserva_id
      JOIN usuarios u ON u.id=r.creado_por
      WHERE l.destino_id=$1 AND l.fecha_salida=$2 AND l.unidad=$3 AND l.asiento = ANY($4) ORDER BY l.asiento`,
     [d.destino_id, d.fecha_salida, d.unidad, d.lugares.map(l => l.asiento)]);
   if (rows.length) throw error(409, 'Asientos ya ocupados: ' +
-    rows.map(r => `${r.asiento} (${yo.admin || r.creado_por === yo.id ? r.pasajero + ', ' : ''}registró ${r.nombre})`).join('; '));
+    rows.map(r => `${r.asiento} (${yo.admin || r.creado_por === yo.id ? r.pasajero + ', ' : ''}registró ${r.nombre}${r.cancelada ? '; eliminada, falta liberarla en Charter LOP' : ''})`).join('; '));
   for (const l of d.lugares)
     await c.query('INSERT INTO lugares VALUES ($1,$2,$3,$4,$5,$6)', [id, d.destino_id, d.fecha_salida, d.unidad, l.asiento, l.monto]);
 }
@@ -131,7 +131,7 @@ async function exigirSuya(id, yo) {
 async function bloquear(c, id, yo) {
   const { rows } = await c.query('SELECT * FROM reservas WHERE id=$1 FOR UPDATE', [Number(id) || 0]);
   if (!esSuya(rows[0], yo)) throw error(404, 'No existe la reserva');
-  if (rows[0].cancelada) throw error(409, 'La reserva está cancelada');
+  if (rows[0].cancelada) throw error(409, 'El registro está eliminado');
   return rows[0];
 }
 
@@ -173,15 +173,33 @@ app.patch('/api/reservas/:id', h(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Cancelar libera los asientos pero conserva el historial.
+// Eliminar no borra los asientos: siguen bloqueados hasta confirmar que se liberaron en Charter LOP.
 app.post('/api/reservas/:id/cancelar', h(async (req, res) => {
   await tx(async c => {
     const r = await bloquear(c, req.params.id, req.usuario);
-    const { rows } = await c.query('DELETE FROM lugares WHERE reserva_id=$1 RETURNING asiento', [r.id]);
     await c.query('UPDATE reservas SET cancelada=true WHERE id=$1', [r.id]);
-    await nota(c, r.id, req.usuario.id, `Canceló y liberó asientos: ${rows.map(x => x.asiento).join(', ')}`);
+    await nota(c, r.id, req.usuario.id, 'Eliminó el registro; falta liberar en Charter LOP');
   });
   res.json({ ok: true });
+}));
+app.post('/api/reservas/:id/liberar', h(async (req, res) => {
+  await exigirSuya(req.params.id, req.usuario);
+  await tx(async c => {
+    const id = Number(req.params.id);
+    const { rows } = await c.query(
+      'DELETE FROM lugares WHERE reserva_id=$1 AND EXISTS (SELECT 1 FROM reservas WHERE id=$1 AND cancelada) RETURNING asiento', [id]);
+    if (rows.length) await nota(c, id, req.usuario.id, `Liberó en Charter LOP los asientos: ${rows.map(x => x.asiento).join(', ')}`);
+  });
+  res.json({ ok: true });
+}));
+app.get('/api/pendientes', h(async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT r.id, r.voucher, r.pasajero, r.fecha_salida, d.nombre AS destino, u.nombre AS registro,
+       (SELECT string_agg(asiento::text, ', ' ORDER BY asiento) FROM lugares WHERE reserva_id=r.id) AS asientos
+     FROM reservas r JOIN destinos d ON d.id=r.destino_id JOIN usuarios u ON u.id=r.creado_por
+     WHERE r.cancelada AND EXISTS (SELECT 1 FROM lugares WHERE reserva_id=r.id)
+       AND ($1 OR r.creado_por=$2) ORDER BY r.fecha_salida`, [req.usuario.admin, req.usuario.id]);
+  res.json(rows);
 }));
 
 app.get('/api/reservas', h(async (req, res) => {
